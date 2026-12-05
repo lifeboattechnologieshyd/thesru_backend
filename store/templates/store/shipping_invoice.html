@@ -333,13 +333,17 @@
   <div class="divider"></div>
 
   <!-- PAYMENT + ORDER INFO -->
-  <div class="info">
-    Payment: <strong>PREPAID</strong> |
-    Paid Online: <span class="rs"></span>{{ order.paid_online }}<br>
-    Order#: <strong>{{ order.order_number }}</strong> |
-    Date: {{ order.created_at|date:"d/m/Y" }}<br>
-    Weight: {{ order.weight|default:"-" }} kg |
-    Dim (L&times;B&times;H): {{ order.length|default:"-" }} &times; {{ order.breadth|default:"-" }} &times; {{ order.height|default:"-" }} cm
+  <div class="row info">
+    <div class="col">
+      Payment: <strong>PREPAID</strong><br>
+      Paid Online: <span class="rs"></span>{{ order.paid_online }}<br>
+      Order#: <strong>{{ order.order_number }}</strong>
+    </div>
+    <div class="col">
+      Date: {{ order.created_at|date:"d/m/Y" }}<br>
+      Weight: {{ order.weight|default:"-" }} kg<br>
+      Dim (L&times;B&times;H): {{ order.length|default:"-" }} &times; {{ order.breadth|default:"-" }} &times; {{ order.height|default:"-" }} cm
+    </div>
   </div>
 
   <div class="divider"></div>
@@ -388,5 +392,6 @@
 </div>
 </body>
 </html>
+
 
 
