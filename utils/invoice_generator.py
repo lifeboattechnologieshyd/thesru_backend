@@ -331,17 +331,24 @@ def generate_shipping_invoice(orders):
 
             page.goto(f"file://{html_path}", wait_until="networkidle")
 
-            # CHANGED: measure the label and make the PDF page exactly that size,
-            # so there is no empty space on the right/bottom and it is always 1 page
+            # CHANGED: PDF page is 6in x 4in (same as the old label) so printers
+            # print it 1:1; the new compact label sits at the top-left.
+            PAPER_W_IN = 6
+            PAPER_H_IN = 4
+
             size = page.evaluate("""() => {
                 const r = document.body.getBoundingClientRect();
                 return { w: Math.ceil(r.width), h: Math.ceil(r.height) };
             }""")
 
+            # 96 px = 1 inch. Shrink only if the label is bigger than the paper (keeps 1 page)
+            scale = min(1, (PAPER_W_IN * 96) / size["w"], (PAPER_H_IN * 96) / (size["h"] + 2))
+
             page.pdf(
                 path=str(pdf_path),
-                width=f"{size['w']}px",
-                height=f"{size['h'] + 2}px",
+                width=f"{PAPER_W_IN}in",
+                height=f"{PAPER_H_IN}in",
+                scale=scale,
                 print_background=True,
                 prefer_css_page_size=False,
                 page_ranges="1",
@@ -384,3 +391,4 @@ def generate_shipping_invoice(orders):
     print("UPLOADED:", file_url)
 
     return file_url
+
