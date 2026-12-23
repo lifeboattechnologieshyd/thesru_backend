@@ -646,6 +646,9 @@ class CheckoutPreview(APIView):
             })
             cart_items.append(product)
 
+        # ---------- FREE ITEM: 4+ items -> cheapest free ----------
+        free_amount, free_product_id = get_free_item(products_data)
+        subtotal -= free_amount
 
         price_drop_discount = mrp_total - subtotal
         # ---------- Coupon ----------
@@ -662,7 +665,7 @@ class CheckoutPreview(APIView):
                         {
                             "product": p["product"],
                             "qty": p["qty"],
-                            "line_total": p["line_subtotal"]
+                            "line_total": p["line_subtotal"] - (free_amount if p["product"].id == free_product_id else 0)  # FREE ITEM
                         }
                         for p in products_data
                     ],
@@ -688,6 +691,7 @@ class CheckoutPreview(APIView):
         for item in products_data:
             product = item["product"]
             discount = apportioned_map.get(product.id, Decimal("0.00"))
+            free = free_amount if product.id == free_product_id else Decimal("0.00")  # FREE ITEM
 
             product_response.append({
                 "product_id": str(product.id),
@@ -702,7 +706,7 @@ class CheckoutPreview(APIView):
                 "line_subtotal": str(item["line_subtotal"]),
 
                 "coupon_discount": str(discount),
-                "payable": str(item["line_subtotal"] - discount),
+                "payable": str(item["line_subtotal"] - discount - free),  # FREE ITEM
 
                 "media": [
                     {"url": m.url, "type": m.media_type}
@@ -732,6 +736,17 @@ class CheckoutPreview(APIView):
             },
             description="Checkout preview calculated"
         )
+
+def get_free_item(products_data):
+    """If 4 or more items are selected, the cheapest item is free (one unit)."""
+    total_qty = sum(p["qty"] for p in products_data)
+    if total_qty < 4:
+        return Decimal("0.00"), None
+
+    cheapest = min(products_data, key=lambda p: p["product"].selling_price)["product"]
+    return cheapest.selling_price, cheapest.id
+
+
 def calculate_shipping(store, cart_total, pincode=None, cart_items=None):
     plan = store.shipping_plans.filter(is_active=True).first()
     if not plan or not plan.is_active:
@@ -941,6 +956,11 @@ class InitiateOrder(APIView):
                         "line_mrp": line_mrp
                     })
                     cart_items.append(product)
+
+                # ---------- FREE ITEM: 4+ items -> cheapest free ----------
+                free_amount, free_product_id = get_free_item(products_data)
+                subtotal -= free_amount
+
                 price_drop_discount = mrp_total - subtotal
                 # ---------- Coupon ----------
                 coupon_discount = Decimal("0.00")
@@ -954,7 +974,7 @@ class InitiateOrder(APIView):
                             {
                                 "product": p["product"],
                                 "qty": p["qty"],
-                                "line_total": p["line_total"]
+                                "line_total": p["line_total"] - (free_amount if p["product"].id == free_product_id else 0)  # FREE ITEM
                             }
                             for p in products_data
                         ],
@@ -1010,6 +1030,7 @@ class InitiateOrder(APIView):
                 discount = apportioned_map.get(
                     product.id, Decimal("0.00")
                 )
+                free = free_amount if product.id == free_product_id else Decimal("0.00")  # FREE ITEM
 
                 OrderProducts.objects.create(
                     order=order,
@@ -1020,9 +1041,9 @@ class InitiateOrder(APIView):
                     mrp=product.mrp,
                     selling_price=product.selling_price,
 
-                    apportioned_discount=discount,
+                    apportioned_discount=discount + free,  # FREE ITEM
                     apportioned_online=(
-                            product.selling_price * qty - discount
+                            product.selling_price * qty - discount - free  # FREE ITEM
                     ),
                     apportioned_wallet=Decimal("0.00"),
                     apportioned_gst=product.gst_amount
@@ -1205,6 +1226,11 @@ def initiateOrder(user, amount, order, store, gateway, request):
             "success": False,
             "description": "Exception occurred. No Payment Gateway configured"
         }
+
+
+
+
+
 
 
 
