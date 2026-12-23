@@ -748,33 +748,28 @@ def get_free_item(products_data):
 
 
 def calculate_shipping(store, cart_total, pincode=None, cart_items=None):
-    plan = store.shipping_plans.filter(is_active=True).first()
-    if not plan or not plan.is_active:
-        return 0
     cart_items = cart_items or []
 
-    paid_items = [
-        item for item in cart_items
-        if not item.is_free_shipping
-    ]
+    # Any item with free shipping -> whole order ships free
+    if any(item.is_free_shipping for item in cart_items):
+        return Decimal("0.00")
 
-    if not paid_items:
-        return 0
-
+    plan = store.shipping_plans.filter(is_active=True).first()
+    if not plan or not plan.is_active:
+        return Decimal("0.00")
 
     # 1️⃣ Free above rule (highest priority)
     if plan.free_above_amount and cart_total >= plan.free_above_amount:
-        return 0
+        return Decimal("0.00")
 
     # 2️⃣ Check PINCODE rules first
     if pincode:
-        rule = plan.rules.filter(
-            pincode=pincode
-        ).first()
+        rule = plan.rules.filter(pincode=pincode).first()
         if rule:
             return rule.rate
-    # 4️⃣ Default flat rate
-    return plan.flat_rate or 0
+
+    # 3️⃣ Default flat rate
+    return plan.flat_rate or Decimal("0.00")
 
 
 def calculate_coupon_discount(
@@ -994,7 +989,7 @@ class InitiateOrder(APIView):
                 shipping_charge = calculate_shipping(
                     store,
                     subtotal,
-                    address.get("pincode"),
+                    address.get("pincode", address.get("pin_code")),
                     cart_items
                 )
             platform_fee = Decimal("0.00")
