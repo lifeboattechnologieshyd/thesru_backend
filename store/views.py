@@ -702,6 +702,9 @@ class CheckoutPreview(APIView):
                 "mrp": str(product.mrp),
                 "selling_price": str(product.selling_price),
 
+                "is_free_item": product.id == free_product_id,
+                "is_free_shipping": product.is_free_shipping,
+
                 "line_mrp": str(item["line_mrp"]),
                 "line_subtotal": str(item["line_subtotal"]),
 
@@ -719,6 +722,9 @@ class CheckoutPreview(APIView):
                 "code": coupon.code if coupon else None,
                 "discount": str(coupon_discount)
             }
+        offer_info, shipping_info = build_offer_and_shipping_info(
+            store, products_data, subtotal, free_amount, free_product_id, shipping_charge
+        )
 
         return CustomResponse.successResponse(
             data={
@@ -730,7 +736,9 @@ class CheckoutPreview(APIView):
                     "coupon_discount": str(coupon_discount),
                     "shipping_charge": str(shipping_charge),
                     "platform_fee": str(platform_fee),
-                    "final_payable": str(final_payable)
+                    "final_payable": str(final_payable),
+                    "offer": offer_info,
+                    "shipping_info": shipping_info,
                 },
                 "coupon": coupon_details
             },
@@ -745,6 +753,65 @@ def get_free_item(products_data):
 
     cheapest = min(products_data, key=lambda p: p["product"].selling_price)["product"]
     return cheapest.selling_price, cheapest.id
+
+def build_offer_and_shipping_info(store, products_data, subtotal, free_amount, free_product_id, shipping_charge):
+    total_qty = sum(p["qty"] for p in products_data)
+
+    # ---------- Offer description ----------
+    if free_product_id:
+        free_name = next(p["product"].name for p in products_data if p["product"].id == free_product_id)
+        offer = {
+            "applied": True,
+            "title": "Buy 4, Get the Cheapest FREE",
+            "description": f"{free_name} is FREE (you saved ₹{free_amount})",
+            "free_product_id": str(free_product_id),
+            "free_product_name": free_name,
+            "free_amount": str(free_amount),
+            "items_needed": 0,
+        }
+    else:
+        needed = max(0, 4 - total_qty)
+        offer = {
+            "applied": False,
+            "title": "Buy 4, Get the Cheapest FREE",
+            "description": f"Add {needed} more item{'s' if needed > 1 else ''} to get the cheapest one FREE",
+            "free_product_id": None,
+            "free_product_name": None,
+            "free_amount": "0.00",
+            "items_needed": needed,
+        }
+
+    # ---------- Shipping description ----------
+    free_ship_item = next((p["product"] for p in products_data if p["product"].is_free_shipping), None)
+    plan = store.shipping_plans.filter(is_active=True).first()
+    free_above = plan.free_above_amount if plan else None
+
+    if free_ship_item:
+        shipping_msg = f"FREE shipping on this order because {free_ship_item.name} ships free"
+        amount_for_free = "0.00"
+    elif shipping_charge == 0 and free_above and subtotal >= free_above:
+        shipping_msg = f"FREE shipping on orders above ₹{free_above}"
+        amount_for_free = "0.00"
+    elif shipping_charge == 0:
+        shipping_msg = "FREE delivery to your pincode"
+        amount_for_free = "0.00"
+    elif free_above:
+        more = free_above - subtotal
+        shipping_msg = f"Add ₹{more} more to get FREE shipping"
+        amount_for_free = str(more)
+    else:
+        shipping_msg = f"Shipping charge ₹{shipping_charge}"
+        amount_for_free = None
+
+    shipping = {
+        "is_free": shipping_charge == 0,
+        "description": shipping_msg,
+        "free_shipping_above": str(free_above) if free_above else None,
+        "amount_needed_for_free_shipping": amount_for_free,
+        "free_shipping_product_id": str(free_ship_item.id) if free_ship_item else None,
+        "free_shipping_product_name": free_ship_item.name if free_ship_item else None,
+    }
+    return offer, shipping
 
 
 def calculate_shipping(store, cart_total, pincode=None, cart_items=None):
